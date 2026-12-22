@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Zeta Quick Mode
 // @namespace    zeta-quick-mode
-// @version      1.1.3
+// @version      1.1.4
 // @description  원버튼 순정 모드: 테마, 글자 크기 설정, 회색 워터마크, 프사 가리기, 텍스트 가리기 연동
 // @match        https://zeta-ai.io/*
 // @match        https://*.zeta-ai.io/*
@@ -20,7 +20,7 @@ if(!frame&&self!==top)return;
 const defaults={on:false,theme:true,font:true,fontSize:15,watermark:true,avatar:true,avatarSize:0,textMask:true};
 let state={...defaults,...GM_getValue(KEY,{})}, timer=0, style, button, panel, shadow;
 const disabled=new Map();
-const VERSION='1.1.3';
+const VERSION='1.1.4';
 let frameStatus=null;
 const THEME_OFF='data-zqm-theme-off', THEME_LOADER='data-zqm-theme-loader';
 const themeOff=()=>!!(state.on&&state.theme);
@@ -76,7 +76,63 @@ const fontTargets=[
 ];
 const avatar='img[class*="avatar" i],img[class*="profile" i],[class*="avatar" i] img,[class*="profile-image" i] img,[data-testid*="avatar" i] img,[data-testid*="profile" i] img,img[alt*="avatar" i],img[alt*="profile" i],img[alt*="프로필"],img[alt*="프사"],img.rounded-full,[class*="avatar" i][style*="background-image"],img[data-zqm-avatar]';
 const wm='[data-testid*="watermark" i],[data-sentry-component*="watermark" i],[class*="watermark" i],img[src*="watermark" i],svg[aria-label*="watermark" i],img[alt*="watermark" i],[data-zqm-watermark]';
-function scan(){if(!D.documentElement)return;syncThemeGate();const active=state.on;
+// Compatibility for legacy themes: observe only their known marker and recover exact
+// prior DOM nodes from MutationRecords, never fabricate quotation/bracket characters.
+const SMS_MARK='span.zeta-sms[data-zeta-sms="1"]';
+const MESSAGE_ROOT='[class*="bg-bubble-user"],.self-end[class*="rounded-l-xl"],[class*="bg-gray-sub1"],.self-start[class*="bg-white"],.self-start[class*="bg-gray"]';
+let smsUndoCount=0, smsObserver=null;
+const cleanedSms=new WeakSet();
+function stopLegacyTheme(){
+ if(!themeOff())return;
+ // Some theme loaders expose their cleanup callbacks in the shared page window.
+ const worlds=[window];try{if(window.wrappedJSObject&&window.wrappedJSObject!==window)worlds.push(window.wrappedJSObject);}catch{}
+ for(const w of worlds){
+  try{const api=w.__zetaSms;if(api&&typeof api.destroy==='function'&&!cleanedSms.has(api)){api.destroy();cleanedSms.add(api);}}catch{}
+  try{const registry=w.__ZETA_THEME_REGISTRY__;if(Array.isArray(registry)&&registry.length){for(const stop of registry.slice())if(typeof stop==='function')try{stop();}catch{};registry.length=0;}}catch{}
+ }
+}
+function undoLegacySms(records){
+ if(!themeOff())return;
+ const roots=new Map();
+ for(let i=0;i<records.length;i++){
+  const r=records[i];if(r.type!=='childList')continue;
+  for(const node of r.addedNodes){
+   if(node.nodeType!==1||!node.matches(SMS_MARK)||!node.isConnected)continue;
+   const root=node.closest(MESSAGE_ROOT);
+   if(root&&root!==node){if(!roots.has(root))roots.set(root,[]);roots.get(root).push(node);}
+  }
+ }
+ if(!roots.size)return;
+ const used=new Set();
+ for(const [root,markers] of roots){
+  if(!root.isConnected)continue;
+  const scope=new Set([root]);
+  const inScope=n=>root.contains(n)||[...scope].some(s=>s===n||(s.nodeType===1&&s.contains(n)));
+  // Include nodes detached by Range.deleteContents so their original text is restored too.
+  let expanded=true;
+  while(expanded){expanded=false;for(const r of records)if(r.type==='childList'&&inScope(r.target))for(const n of r.removedNodes)if(!scope.has(n)){scope.add(n);expanded=true;}}
+  const relevant=records.map((r,i)=>({r,i})).filter(({r,i})=>!used.has(i)&&(r.type==='childList'||r.type==='characterData')&&inScope(r.target));
+  const first=relevant.findIndex(({r})=>r.type==='characterData'?/[\[>]/.test(r.oldValue||''):Array.from(r.removedNodes).some(n=>/[\[>]/.test(n.textContent||'')));
+  if(first<0)continue; // No recorded original marker: cannot recover safely.
+  const changes=relevant.slice(first);
+  if(!changes.some(({r})=>r.type==='childList'&&Array.from(r.addedNodes).some(n=>markers.includes(n))))continue;
+  try{
+   for(const {r,i} of changes.reverse()){
+    if(r.type==='characterData'){r.target.data=r.oldValue;used.add(i);continue;}
+    for(const n of r.addedNodes)if(n.parentNode===r.target)r.target.removeChild(n);
+    const anchor=r.nextSibling?.parentNode===r.target?r.nextSibling:r.previousSibling?.parentNode===r.target?r.previousSibling.nextSibling:null;
+    for(const n of r.removedNodes)if(n.parentNode!==r.target)r.target.insertBefore(n,anchor);
+    used.add(i);
+   }
+   if(markers.every(n=>!n.isConnected))smsUndoCount+=markers.length;
+  }catch(e){console.warn('[Quick Mode] Theme mutation rollback incomplete',e);}
+ }
+}
+function updateSmsObserver(){
+ if(themeOff()&&!smsObserver){smsObserver=new MutationObserver(undoLegacySms);smsObserver.observe(D.documentElement,{subtree:true,childList:true,characterData:true,characterDataOldValue:true});}
+ else if(!themeOff()&&smsObserver){smsObserver.disconnect();smsObserver=null;}
+}
+function scan(){if(!D.documentElement)return;syncThemeGate();updateSmsObserver();stopLegacyTheme();const active=state.on;
  const legacyThemeOff=themeOff(); // Also catch independently installed/older theme scripts.
  if(!frame){const root=D.documentElement;const want=!!(active&&state.textMask);if(root.hasAttribute("data-zqm-text-mask")!==want)root.toggleAttribute("data-zqm-text-mask",want);}
  for(const [n,old] of disabled){if(!legacyThemeOff||!n.isConnected||!themeNode(n)){if(n.sheet)n.sheet.disabled=old;disabled.delete(n);}}
@@ -95,9 +151,9 @@ function scan(){if(!D.documentElement)return;syncThemeGate();const active=state.
 }
 function ownStatus(){
  const root=D.documentElement;
- return {version:VERSION,themeLoader:root?.hasAttribute(THEME_LOADER)?(root.getAttribute(THEME_LOADER)||'1.1.0'):'미감지',gate:root?.hasAttribute(THEME_OFF)||false,converted:!!D.querySelector('[data-zeta-sms],.zeta-sms'),fontTuner:!!D.getElementById('fontTunerAppliedStyle')};
+ return {version:VERSION,themeLoader:root?.hasAttribute(THEME_LOADER)?(root.getAttribute(THEME_LOADER)||'1.1.0'):'미감지',gate:root?.hasAttribute(THEME_OFF)||false,converted:!!D.querySelector('[data-zeta-sms],.zeta-sms'),restored:smsUndoCount,fontTuner:!!D.getElementById('fontTunerAppliedStyle')};
 }
-function statusLabel(s){return !s?'미수신':'테마 '+s.themeLoader+' · 차단 '+(s.gate?'ON':'OFF')+' · 문자 변환 '+(s.converted?'감지':'없음')+' · 폰트튜너 '+(s.fontTuner?'감지':'미감지');}
+function statusLabel(s){return !s?'미수신':'테마 '+s.themeLoader+' · 차단 '+(s.gate?'ON':'OFF')+' · 문자 변환 '+(s.converted?'감지':'없음')+(s.restored?' · 원문 복원 '+s.restored+'회':'')+' · 폰트튜너 '+(s.fontTuner?'감지':'미감지');}
 function renderStatus(){if(shadow){const el=shadow.querySelector('#qzm-status');if(el)el.textContent='본체 v'+VERSION+'\n페이지: '+statusLabel(ownStatus())+'\n채팅 프레임: '+statusLabel(frameStatus);}}
 function reportFrame(){
  if(!frame)return;
@@ -106,7 +162,7 @@ function reportFrame(){
 if(!frame)addEventListener('message',e=>{
  if(e.origin!=='https://frame.pingpong.ai'||e.data?.channel!=='zqm-status-v1'||!Array.from(D.querySelectorAll('iframe')).some(n=>n.contentWindow===e.source))return;
  const s=e.data.status;if(!s||typeof s.version!=='string'||typeof s.themeLoader!=='string')return;
- frameStatus={version:s.version.slice(0,30),themeLoader:s.themeLoader.slice(0,30),gate:!!s.gate,converted:!!s.converted,fontTuner:!!s.fontTuner};renderStatus();
+ frameStatus={version:s.version.slice(0,30),themeLoader:s.themeLoader.slice(0,30),gate:!!s.gate,converted:!!s.converted,restored:Math.max(0,Number(s.restored)||0),fontTuner:!!s.fontTuner};renderStatus();
 });
 function schedule(){if(timer)return;timer=setTimeout(()=>{timer=0;scan();},150);}
 function render(){renderStatus();if(button){button.textContent='📸';button.setAttribute('aria-pressed',String(state.on));button.style.setProperty('border-color',state.on?'#27834d':'#aaa','important');}if(shadow)for(const e of shadow.querySelectorAll('input[data-key]'))e.checked=!!state[e.dataset.key];if(shadow){const n=shadow.querySelector('#font-size');n.value=fontSize();n.disabled=!state.font;shadow.querySelector('#avatar-size').value=avatarSize();shadow.querySelectorAll('[data-step]').forEach(b=>b.disabled=!state.font);}}
