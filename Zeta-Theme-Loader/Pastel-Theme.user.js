@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         [테마] 아이메시지 파스텔 (GitHub 로더)
 // @namespace    zeta-theme-loader
-// @version      1.1.0
+// @version      1.1.1
 // @description  GitHub(zetdal.github.io)에 올린 run.js를 불러와 실행하는 로더. 테마 수정은 run.js만 고치면 자동 반영됨.
 // @match        https://zeta-ai.io/*
 // @match        https://*.zeta-ai.io/*
@@ -22,7 +22,7 @@
 
   // Quick Mode's cross-userscript DOM gate. Works with any theme source.
   var ROOT = document.documentElement;
-  ROOT.setAttribute('data-zqm-theme-loader', '');
+  ROOT.setAttribute('data-zqm-theme-loader', '1.1.1');
   function themeOff() { return ROOT.hasAttribute('data-zqm-theme-off'); }
   if (themeOff()) return;
 
