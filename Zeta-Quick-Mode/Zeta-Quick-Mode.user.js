@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Zeta Quick Mode
 // @namespace    zeta-quick-mode
-// @version      1.0.9
+// @version      1.0.10
 // @description  원버튼 순정 모드: 테마, 글자 크기 설정, 회색 워터마크, 프사 가리기, 텍스트 가리기 연동
 // @match        https://zeta-ai.io/*
 // @match        https://*.zeta-ai.io/*
@@ -12,6 +12,8 @@
 // @grant        GM_setValue
 // @grant        GM_addValueChangeListener
 // @grant        GM_registerMenuCommand
+// @updateURL    https://raw.githubusercontent.com/ztcgh01/Userscript/main/Zeta-Quick-Mode/Zeta-Quick-Mode.user.js
+// @downloadURL  https://raw.githubusercontent.com/ztcgh01/Userscript/main/Zeta-Quick-Mode/Zeta-Quick-Mode.user.js
 // ==/UserScript==
 (()=>{'use strict';
 const D=document, frame=location.hostname==='frame.pingpong.ai', KEY='zeta-quick-mode-v1', ID='zeta-quick-mode-style';
