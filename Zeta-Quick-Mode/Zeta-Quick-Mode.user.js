@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Zeta Quick Mode
 // @namespace    zeta-quick-mode
-// @version      1.1.1
+// @version      1.1.2
 // @description  원버튼 순정 모드: 테마, 글자 크기 설정, 회색 워터마크, 프사 가리기, 텍스트 가리기 연동
 // @match        https://zeta-ai.io/*
 // @match        https://*.zeta-ai.io/*
@@ -54,13 +54,13 @@ const protect=/font.?tuner|pocket|screen.?fit|quick.mode|hide.profile|text.flip|
 const themeNode=n=>{
   if(n.tagName!=='STYLE')return false;
   const name=[n.id,n.getAttribute('data-theme'),n.getAttribute('data-name'),n.getAttribute('data-chat-theme')].join(' ');
-  if(n.hasAttribute('data-chat-theme')||n.hasAttribute('data-zeta-sms-style'))return true;
   if(protect.test(name))return false;
+  if(n.hasAttribute('data-chat-theme')||n.hasAttribute('data-zeta-sms-style'))return true;
   if(themeName.test(name))return true;
   const css=n.textContent||'';
   return /!important/.test(css)&&/--ink-deep|--icon-blue|--zeta-theme|zeta-real-mobile|zeta-work-theme/.test(css);
 };
-const fontTargets=['[role="log"] .chat','.message-context-menu-trigger .chat','[data-sentry-component="ChatBubbleContainer"] .chat','[data-sentry-component="NarratorBubble"]','[data-sentry-component="InfoBoxContentView"]'];
+const fontTargets=['[role="log"] .chat','.message-context-menu-trigger .chat','[data-sentry-component="ChatBubbleContainer"]','[data-sentry-component="NarratorBubble"]','[data-sentry-component="InfoBoxContentView"]'];
 const avatar='img[class*="avatar" i],img[class*="profile" i],[class*="avatar" i] img,[class*="profile-image" i] img,[data-testid*="avatar" i] img,[data-testid*="profile" i] img,img[alt*="avatar" i],img[alt*="profile" i],img[alt*="프로필"],img[alt*="프사"],img.rounded-full,[class*="avatar" i][style*="background-image"],img[data-zqm-avatar]';
 const wm='[data-testid*="watermark" i],[data-sentry-component*="watermark" i],[class*="watermark" i],img[src*="watermark" i],svg[aria-label*="watermark" i],img[alt*="watermark" i],[data-zqm-watermark]';
 function scan(){if(!D.documentElement)return;syncThemeGate();const active=state.on;
@@ -77,7 +77,7 @@ function scan(){if(!D.documentElement)return;syncThemeGate();const active=state.
  D.documentElement.removeAttribute('data-zeta-quick-native-layout');
  D.querySelectorAll('[data-zeta-qm-size-row]').forEach(n=>n.removeAttribute('data-zeta-qm-size-row'));
  avatarSizing('zeta-qm',active?avatarSize():0,avatar);
- if(active){if(!style){style=D.createElement('style');style.id=ID;}let css='';if(state.font)css+=fontTargets.concat(['textarea[name="message"]','[data-testid="composer-input-box"] textarea','[data-testid="chat-bottom-dock"] textarea']).map(s=>'html:root:root:root '+s).join(',')+'{font-size:'+fontSize()+'px!important;}';if(state.avatar)css+=avatar+'{visibility:hidden!important;}';if(state.watermark)css+=wm+'{filter:grayscale(1)!important;}';if(style.textContent!==css)style.textContent=css;if(!style.isConnected)(D.head||D.documentElement).append(style);}else style?.remove();
+ if(active){if(!style){style=D.createElement('style');style.id=ID;}let css='';if(state.font)css+=fontTargets.flatMap(s=>[s,s+' :is(p,span,em,i,strong,b,a,li,blockquote)']).concat(['textarea[name="message"]','[data-testid="composer-input-box"] textarea','[data-testid="chat-bottom-dock"] textarea']).map(s=>'html:root:root:root '+s).join(',')+'{font-size:'+fontSize()+'px!important;}';if(state.avatar)css+=avatar+'{visibility:hidden!important;}';if(state.watermark)css+=wm+'{filter:grayscale(1)!important;}';if(style.textContent!==css)style.textContent=css;if(!style.isConnected)(D.head||D.documentElement).append(style);}else style?.remove();
 }
 function schedule(){if(timer)return;timer=setTimeout(()=>{timer=0;scan();},150);}
 function render(){if(button){button.textContent='📸';button.setAttribute('aria-pressed',String(state.on));button.style.setProperty('border-color',state.on?'#27834d':'#aaa','important');}if(shadow)for(const e of shadow.querySelectorAll('input[data-key]'))e.checked=!!state[e.dataset.key];if(shadow){const n=shadow.querySelector('#font-size');n.value=fontSize();n.disabled=!state.font;shadow.querySelector('#avatar-size').value=avatarSize();shadow.querySelectorAll('[data-step]').forEach(b=>b.disabled=!state.font);}}
