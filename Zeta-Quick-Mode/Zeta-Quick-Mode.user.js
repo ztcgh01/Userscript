@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Zeta Quick Mode
 // @namespace    zeta-quick-mode
-// @version      1.1.4
+// @version      1.1.5
 // @description  원버튼 순정 모드: 테마, 글자 크기 설정, 회색 워터마크, 프사 가리기, 텍스트 가리기 연동
 // @match        https://zeta-ai.io/*
 // @match        https://*.zeta-ai.io/*
@@ -20,7 +20,7 @@ if(!frame&&self!==top)return;
 const defaults={on:false,theme:true,font:true,fontSize:15,watermark:true,avatar:true,avatarSize:0,textMask:true};
 let state={...defaults,...GM_getValue(KEY,{})}, timer=0, style, button, panel, shadow;
 const disabled=new Map();
-const VERSION='1.1.4';
+const VERSION='1.1.5';
 let frameStatus=null;
 const THEME_OFF='data-zqm-theme-off', THEME_LOADER='data-zqm-theme-loader';
 const themeOff=()=>!!(state.on&&state.theme);
@@ -74,6 +74,19 @@ const fontTargets=[
   '[data-testid="composer-input-box"] textarea','[data-testid="chat-bottom-dock"] textarea',
   'textarea[aria-label="내용 입력하기"]','textarea[name="message"]','textarea[testid="chat-message-input"]','textarea[data-testid="chat-message-input"]'
 ];
+// Capture-mode Korean word wrapping. Emergency breaks only for tokens too wide to fit.
+const wrapRoots=[
+  '[role="log"] .chat:not(textarea)',
+  '.message-context-menu-trigger .chat:not(textarea)',
+  ...['ChatBubbleContainer','NarratorBubble','InfoBoxContentView','InfoBoxExpandedContent','InfoBoxContent'].flatMap(name=>[
+    `[data-sentry-component="${name}"]`, `[data-sentry-source-file="${name}.tsx"]`
+  ])
+];
+const wrapCSS=wrapRoots.flatMap(s=>[
+  'html:root:root:root '+s,
+  'html:root:root:root '+s+' :is(p,span,em,i,strong,b,a,li,blockquote,div):not(pre *):not(code *):not([contenteditable] *)'
+]).join(',')+'{word-break:keep-all!important;overflow-wrap:anywhere!important;}'
++wrapRoots.map(s=>'html:root:root:root '+s).join(',')+'{min-width:0!important;}';
 const avatar='img[class*="avatar" i],img[class*="profile" i],[class*="avatar" i] img,[class*="profile-image" i] img,[data-testid*="avatar" i] img,[data-testid*="profile" i] img,img[alt*="avatar" i],img[alt*="profile" i],img[alt*="프로필"],img[alt*="프사"],img.rounded-full,[class*="avatar" i][style*="background-image"],img[data-zqm-avatar]';
 const wm='[data-testid*="watermark" i],[data-sentry-component*="watermark" i],[class*="watermark" i],img[src*="watermark" i],svg[aria-label*="watermark" i],img[alt*="watermark" i],[data-zqm-watermark]';
 // Compatibility for legacy themes: observe only their known marker and recover exact
@@ -146,7 +159,7 @@ function scan(){if(!D.documentElement)return;syncThemeGate();updateSmsObserver()
  D.documentElement.removeAttribute('data-zeta-quick-native-layout');
  D.querySelectorAll('[data-zeta-qm-size-row]').forEach(n=>n.removeAttribute('data-zeta-qm-size-row'));
  avatarSizing('zeta-qm',active?avatarSize():0,avatar);
- if(active){if(!style){style=D.createElement('style');style.id=ID;}let css='';if(state.font)css+=fontTargets.map(s=>'html:root:root:root '+s).join(',')+'{font-size:'+fontSize()+'px!important;}';if(state.avatar)css+=avatar+'{visibility:hidden!important;}';if(state.watermark)css+=wm+'{filter:grayscale(1)!important;}';if(style.textContent!==css)style.textContent=css;if(!style.isConnected)(D.head||D.documentElement).append(style);}else style?.remove();
+ if(active){if(!style){style=D.createElement('style');style.id=ID;}let css=state.theme?wrapCSS:'';if(state.font)css+=fontTargets.map(s=>'html:root:root:root '+s).join(',')+'{font-size:'+fontSize()+'px!important;}';if(state.avatar)css+=avatar+'{visibility:hidden!important;}';if(state.watermark)css+=wm+'{filter:grayscale(1)!important;}';if(style.textContent!==css)style.textContent=css;if(!style.isConnected)(D.head||D.documentElement).append(style);}else style?.remove();
  reportFrame();renderStatus();
 }
 function ownStatus(){
